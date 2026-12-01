@@ -32,7 +32,7 @@ paths:
           required: true
           description: |
             Token de acceso con el permiso `onboarding:create`. Si algún sitio trae
-            `threeDS.seglan` o `threeDS.clAuth`, el token debe incluir además `onboarding:enroll`.
+            `threeDS.seglan` o `threeDS.transbank`, el token debe incluir además `onboarding:enroll`.
           schema:
             type: string
             example: Bearer 1|tu-token-de-acceso
@@ -111,7 +111,7 @@ paths:
         '403':
           description: |
             El token no incluye el permiso requerido: `onboarding:create` o, si algún sitio trae
-            `threeDS.seglan` o `threeDS.clAuth`, `onboarding:enroll`.
+            `threeDS.seglan` o `threeDS.transbank`, `onboarding:enroll`.
           content:
             application/json:
               schema:
@@ -580,7 +580,7 @@ components:
             - `VALIDATION_FAILED` — el contenido fue rechazado al escribirlo
             - `DEPENDENCY_UNAVAILABLE` — un servicio externo que el proceso necesita rechazó la
               operación o no estaba disponible, por ejemplo al registrar un sitio en Seglan o en
-              cl-auth
+              Transbank
             - `INTERRUPTED` — el proceso se detuvo antes de completarse
           oneOf:
             - type: integer
@@ -1038,7 +1038,7 @@ components:
             - whatsapp
             - fiduoccidente
             - google_pay
-            - chilean_auth
+            - tbk_auth
           example: kount
         settings:
           type: object
@@ -1067,7 +1067,7 @@ components:
             - $ref: '#/components/schemas/SettingsWhatsapp'
             - $ref: '#/components/schemas/SettingsFiduoccidente'
             - $ref: '#/components/schemas/SettingsGooglePay'
-            - $ref: '#/components/schemas/SettingsChileanAuth'
+            - $ref: '#/components/schemas/SettingsTbkAuth'
 
     SettingsPaygate:
       title: paygate
@@ -1404,15 +1404,15 @@ components:
             type: string
             enum: [PAN_ONLY, CRYPTOGRAM_3DS]
 
-    SettingsChileanAuth:
-      title: chilean_auth
+    SettingsTbkAuth:
+      title: tbk_auth
       type: object
       required: [api_key, enabled]
       properties:
         api_key:
           type: string
-          description: Token 3-D Secure emitido por cl-auth para el sitio.
-          example: exampleChileanAuthApiKey
+          description: Token 3-D Secure emitido por Transbank para el sitio.
+          example: exampleTbkAuthApiKey
         enabled:
           type: boolean
 
@@ -2010,17 +2010,17 @@ components:
           description: Monto a partir del cual se aplica la autenticación.
         seglan:
           $ref: '#/components/schemas/SiteThreeDSSeglan'
-        clAuth:
-          $ref: '#/components/schemas/SiteThreeDSClAuth'
+        transbank:
+          $ref: '#/components/schemas/SiteThreeDSTransbank'
 
-    SiteThreeDSClAuth:
-      title: clAuth
+    SiteThreeDSTransbank:
+      title: transbank
       type: object
       description: |
-        Registra el sitio en cl-auth como proveedor 3-D Secure y deja en el sitio la integración
-        `chilean_auth` con el token emitido. Solo al crear el comercio, y exige el permiso
-        `onboarding:enroll`. Un sitio que trae `clAuth` no puede declarar además la integración
-        `chilean_auth` en `integrations`.
+        Registra el sitio en Transbank como proveedor 3-D Secure y deja en el sitio la integración
+        `tbk_auth` con el token emitido. Solo al crear el comercio, y exige el permiso
+        `onboarding:enroll`. Un sitio que trae `transbank` no puede declarar además la integración
+        `tbk_auth` en `integrations`.
       required: [code, name, country, mcc, url]
       additionalProperties: false
       properties:
@@ -2029,14 +2029,14 @@ components:
           minLength: 1
           maxLength: 50
           description: |
-            Código del sitio en cl-auth. Único entre los sitios de la petición, sin distinguir
+            Código del sitio en Transbank. Único entre los sitios de la petición, sin distinguir
             mayúsculas.
           example: acme-tienda-principal
         name:
           type: string
           minLength: 1
           maxLength: 128
-          description: Nombre del sitio en cl-auth.
+          description: Nombre del sitio en Transbank.
           example: Acme
         country:
           type: string
@@ -2088,20 +2088,20 @@ components:
           description: Vencimiento de la credencial al momento del registro.
           example: '2029-08-17T15:14:09+00:00'
 
-    ThreeDSEnrollmentClAuth:
-      title: clAuth
+    ThreeDSEnrollmentTransbank:
+      title: transbank
       type: object
-      description: Registro del sitio en cl-auth.
+      description: Registro del sitio en Transbank.
       required: [provider, merchantId, tokenId, expiresAt]
       properties:
         provider:
           type: string
-          enum: [cl-auth]
+          enum: [transbank]
           description: Proveedor 3-D Secure del sitio.
-          example: cl-auth
+          example: transbank
         merchantId:
           type: integer
-          description: Identificador del comercio en cl-auth.
+          description: Identificador del comercio en Transbank.
           example: 7311
         tokenId:
           type: string
@@ -3507,8 +3507,8 @@ components:
                 properties:
                   seglan:
                     $ref: '#/components/schemas/ThreeDSEnrollmentSeglan'
-                  clAuth:
-                    $ref: '#/components/schemas/ThreeDSEnrollmentClAuth'
+                  transbank:
+                    $ref: '#/components/schemas/ThreeDSEnrollmentTransbank'
               paymentMethods:
                 type: array
                 description: |
