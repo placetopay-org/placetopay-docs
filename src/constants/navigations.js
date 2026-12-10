@@ -3226,6 +3226,12 @@ export const TAB_NAVIGATION = {
               { title: 'Medios de pago del sitio', href: '/onboarding/site-payment-methods' },
             ],
           },
+          {
+            title: 'Pagos recurrentes',
+            links: [
+              { title: 'Pagos recurrentes (PAR)', href: '/onboarding/par' },
+            ],
+          },
         ],
       },
       {
@@ -3294,6 +3300,12 @@ export const TAB_NAVIGATION = {
               { title: 'Sites', href: '/en/onboarding/sites' },
               { title: 'Site integrations', href: '/en/onboarding/site-integrations' },
               { title: 'Site payment methods', href: '/en/onboarding/site-payment-methods' },
+            ],
+          },
+          {
+            title: 'Recurring payments',
+            links: [
+              { title: 'Recurring payments (PAR)', href: '/en/onboarding/par' },
             ],
           },
         ],

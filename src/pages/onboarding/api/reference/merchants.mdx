@@ -25,6 +25,8 @@ export const apiRefs = ['/api/merchants', '/api/merchants/{merchantId}'];
 
     El selector de la solicitud recorre nueve escenarios: el **cuerpo mínimo**, un comercio **con sus sitios y medios de pago** —donde se ve lo que un sitio obliga a enviar—, el cuerpo **con todos los campos** que la petición acepta, un comercio **de tipo transacción completa**, un comercio **de Webpay**, un comercio **de Webpay con Seglan**, un comercio **de Webpay con Transbank** y dos de **POS Virtual**, uno **de cobro directo** y otro **de venta de aerolínea**. El de transacción completa y los de Webpay usan un [sitio migrado desde Copper](/onboarding/sites#copper-migrated-sites); el de Seglan registra el sitio en Seglan y el de Transbank lo registra en Transbank, y ambos exigen además el permiso `onboarding:enroll`. El de venta de aerolínea usa un sitio `POS_AIR` y declara `travelAgency.dispersion` en el comercio.
 
+    Otro escenario muestra un comercio **con pagos recurrentes (PAR)**: el bloque `par` del comercio y el de su sitio. Requiere el permiso `onboarding:par`; las reglas están en [Pagos recurrentes (PAR)](/onboarding/par).
+
     Las tres colecciones del cuerpo —`integrations`, `paymentMethods` y `sites`— tienen reglas propias de identidad y actualización que se explican en [Integraciones](/onboarding/integrations), [Medios de pago](/onboarding/payment-methods) y [Sitios](/onboarding/sites).
 
     <ApiReader
@@ -117,6 +119,70 @@ curl --request POST \
     "notification": {
       "url": "https://acme.example.com/hooks/onboarding"
     }
+  }'
+```
+
+```bash {{ title: 'Crear comercio con pagos recurrentes (PAR)' }}
+curl --request POST \
+  --url '{URL_BASE}/api/merchants' \
+  --header 'Accept: application/json' \
+  --header 'Content-Type: application/json' \
+  --header 'Authorization: Bearer {TU_TOKEN}' \
+  --header 'Idempotency-Key: 8f1c2d3e4a5b6c7d8e9f0a1b' \
+  --data '{
+    "name": "Comercializadora Acme S.A.S.",
+    "brand": "Acme",
+    "languages": ["es"],
+    "currencies": ["COP"],
+    "document": { "type": "NIT", "number": "9001234567" },
+    "address": { "city": "Bogota", "country": "CO", "state": 11 },
+    "legalRepresentative": { "name": "Ada", "surname": "Lovelace" },
+    "control": { "reseller": 1 },
+    "par": {
+      "enabled": true,
+      "authorizationCode": "AUTH-ACME-0001",
+      "notificationEmail": "avisos@example.com",
+      "requiresAutopayApproval": true,
+      "requiresInvoiceApproval": true,
+      "invoiceApprovers": ["aprobador@example.com"],
+      "logo": "https://files.example.com/acme/logo.png",
+      "termsDocument": "https://files.example.com/acme/terms.pdf"
+    },
+    "sites": [
+      {
+        "name": "Cobro mensual de agua",
+        "displayName": "Acme Agua",
+        "type": "INT",
+        "category": "ECOMMERCE",
+        "currency": "COP",
+        "language": "es",
+        "email": "ops@example.com",
+        "integration": {
+          "allowPartial": false,
+          "checkoutVersion": "v4"
+        },
+        "control": {
+          "minAmount": 1000,
+          "maxAmount": 5000000,
+          "allowedDays": 127,
+          "allowedHours": "ffffffffffffffffffffffffffffffffffffffffff",
+          "filterPse": false,
+          "filterByBin": false
+        },
+        "par": {
+          "enabled": true,
+          "commerceCode": "597012345678",
+          "requiresApproval": true,
+          "referenceRules": "NUMERIC",
+          "referenceGuide": "https://files.example.com/acme/guide.png",
+          "category": "PUBLIC_SERVICES",
+          "subcategory": "WATER",
+          "maxAmountEnabled": true,
+          "maxAmountLabel": "Tope por cobro",
+          "allowedCurrencies": ["COP"]
+        }
+      }
+    ]
   }'
 ```
 
@@ -1966,6 +2032,18 @@ curl --request PATCH \
     "name": "Comercializadora Acme S.A.S.",
     "brand": "Acme Pagos",
     "url": "https://pagos.acme.example.com"
+  }'
+```
+
+```bash {{ title: 'Apagar los pagos recurrentes (PAR)' }}
+curl --request PATCH \
+  --url '{URL_BASE}/api/merchants/18' \
+  --header 'Accept: application/json' \
+  --header 'Content-Type: application/json' \
+  --header 'Authorization: Bearer {TU_TOKEN}' \
+  --header 'Idempotency-Key: 6d2f8b1a3c4e5f708192a3b4' \
+  --data '{
+    "par": { "enabled": false }
   }'
 ```
 

@@ -1,0 +1,433 @@
+export const description =
+  'Configure recurring payments (PAR) for a merchant and its sites, and learn how they are synchronized with PAR Portal once registered.'
+
+# Recurring payments (PAR)
+
+PAR configures a merchant and its sites to **charge mandates that the cardholder authorizes**: a periodic charge that the buyer accepts once and that the merchant then runs without the buyer having to pay again.
+
+It is requested with a block named `par`, which exists at **two levels**:
+
+- At the **root of the body**, for the merchant: whether PAR is enabled, who gets notified, and which approvals are required.
+- Inside **each site** (`sites[].par`), for the site: its commerce code, the allowed currencies, the category, and the rules for the payment reference.
+
+Both [creation](/en/onboarding/create-merchant) and [update](/en/onboarding/update-merchant) accept it. It is optional: a merchant without the block is registered exactly as before.
+
+## Before you start {{ id: 'requirements' }}
+
+Two conditions must be met, and each one returns an error if it is not:
+
+- **Your token must include the `onboarding:par` permission**, in addition to the one for the operation (`onboarding:create` or `onboarding:update`). If the body names `par` —at the root or in any site— and the token does not include it, the response is `403`. A token without this permission can still create and update merchants, as long as the body does not mention `par`. See [Authentication](/en/onboarding/authentication#token-abilities).
+- **The environment must have PAR enabled.** If it does not, the block is rejected with `422` and a message that says so. This is a Placetopay configuration, not something you can fix in your request: check it with your contact before integrating.
+
+<Note>
+  Request the `onboarding:par` permission together with the rest when you ask for your token. Remember that you also need `onboarding:read` to [check the process](/en/onboarding/process-status).
+</Note>
+
+## How it all fits together {{ id: 'how-it-fits' }}
+
+1. You send the merchant with its `par` block, and the sites that need it with theirs.
+2. Onboarding validates everything immediately and responds `202`. Any problem with the block arrives as `422`, like the rest of the body.
+3. When processed, the registry stores the PAR configuration and **manages the `autopay` integration of each site for you** ([below](#autopay-integration)).
+4. Once the registration finishes, Onboarding **synchronizes** the merchant and its sites with PAR Portal, the system that manages the mandates. The outcome of that synchronization arrives in `result.par` ([below](#sync)).
+
+Order matters: PAR Portal receives **the merchant first and then its sites**.
+
+## The merchant `par` block {{ id: 'merchant-block' }}
+
+<Row>
+  <Col>
+    It goes at the root of the body, next to the other merchant fields.
+
+    <Properties>
+      <Property name="enabled" type="boolean" isRequired={true}>
+        Enables PAR for the merchant. If `false`, no site can have PAR active. See [What the merchant imposes on its sites](#merchant-rules).
+      </Property>
+      <Property name="authorizationCode" type="string" isRequired={true}>
+        The merchant's authorization code in PAR. Between 1 and 255 characters, and **unique**: two merchants cannot share the same one.
+      </Property>
+      <Property name="notificationEmail" type="string" isRequired={true}>
+        Email address where PAR reports what happens with the mandates. It must be a valid email, up to 80 characters.
+      </Property>
+      <Property name="requiresAutopayApproval" type="boolean" isRequired={false}>
+        If `true`, sites can require each mandate to be approved before it becomes active. Defaults to `false`.
+      </Property>
+      <Property name="requiresInvoiceApproval" type="boolean" isRequired={false}>
+        If `true`, invoices charged through PAR require approval from a responsible person, and `invoiceApprovers` becomes mandatory. Defaults to `false`.
+      </Property>
+      <Property name="invoiceApprovers" type="array" isRequired={false}>
+        Emails of the people who approve invoices. It accepts **a single element**. Each email must belong to a Panel user allowed to approve PAR invoices; one that does not responds `422` pointing to its position. If `requiresInvoiceApproval` is `false`, the list is discarded.
+      </Property>
+      <Property name="logo" type="string" isRequired={false}>
+        https URL of the merchant's logo. Up to 255 characters. `null` removes it.
+      </Property>
+      <Property name="termsDocument" type="string" isRequired={false}>
+        https URL of the merchant's terms document. Up to 255 characters. `null` removes it.
+      </Property>
+    </Properties>
+
+    URLs must be **public and use `https`**: an `http` one, one pointing to `localhost` or to an internal network, or one with embedded credentials responds `422`.
+  </Col>
+  <Col sticky>
+    ```json {{ title: 'par (merchant)' }}
+    {
+      "par": {
+        "enabled": true,
+        "authorizationCode": "AUTH-ACME-0001",
+        "notificationEmail": "avisos@example.com",
+        "requiresAutopayApproval": true,
+        "requiresInvoiceApproval": true,
+        "invoiceApprovers": ["aprobador@example.com"],
+        "logo": "https://files.example.com/acme/logo.png",
+        "termsDocument": "https://files.example.com/acme/terms.pdf"
+      }
+    }
+    ```
+  </Col>
+</Row>
+
+### The number of approvals is not sent {{ id: 'required-approvals' }}
+
+The registry calculates how many approvals an invoice requires: **as many as there are emails in `invoiceApprovers`**, or none if `requiresInvoiceApproval` is `false`. It is a derived value that only appears when [reading the configuration](#reading), under the name `requiredApprovals`. Sending it responds `422`.
+
+## The site `par` block {{ id: 'site-block' }}
+
+<Row>
+  <Col>
+    It goes inside the site element, in `sites[].par`. **A site can only carry it if its merchant has it**: in the same body, or because it was stored earlier. Otherwise, the response is `422`.
+
+    <Properties>
+      <Property name="enabled" type="boolean" isRequired={true}>
+        Activates PAR on the site. It can only be `true` if PAR is enabled on the merchant.
+      </Property>
+      <Property name="commerceCode" type="string" isRequired={true}>
+        The site's commerce code in PAR. Digits only, up to 20, and **unique**: neither another registered site nor another site in the same body can have it.
+      </Property>
+      <Property name="requiresApproval" type="boolean" isRequired={false}>
+        If `true`, each mandate of the site must be approved before it becomes active. It only takes effect if the merchant has `requiresAutopayApproval` set to `true`.
+      </Property>
+      <Property name="referenceRules" type="string" isRequired={false}>
+        Format that the buyer's payment reference must meet. See [Reference rules](#reference-rules). Defaults to `RUT`.
+      </Property>
+      <Property name="referenceGuide" type="string" isRequired={false}>
+        https URL of a guide that shows the buyer where to find their reference. `null` removes it.
+      </Property>
+      <Property name="category" type="string" isRequired={false}>
+        Category of the service the site charges for. See [Categories](#categories).
+      </Property>
+      <Property name="subcategory" type="string" isRequired={false}>
+        Subcategory, which must belong to the site's `category`.
+      </Property>
+      <Property name="maxAmountEnabled" type="boolean" isRequired={false}>
+        If `true`, the buyer sets a maximum amount per charge.
+      </Property>
+      <Property name="maxAmountLabel" type="string" isRequired={false}>
+        Text used to ask for that maximum amount. Up to 60 characters. It is only kept if `maxAmountEnabled` is `true`.
+      </Property>
+      <Property name="allowedCurrencies" type="array" isRequired={false}>
+        Currencies in which the site accepts mandates, as three-letter uppercase codes. At least one, with no repeats, and **all of them must be merchant currencies** (`currencies`). Defaults to the site's own currency.
+      </Property>
+      <Property name="allowCaptureDetainer" type="boolean" isRequired={false}>
+        If `true`, the site allows capturing the "advisor" field when creating a mandate.
+      </Property>
+      <Property name="detainerTag" type="string" isRequired={false}>
+        Text of that field. Up to 60 characters. It is only kept if `allowCaptureDetainer` is `true`.
+      </Property>
+      <Property name="termsAndConditions" type="string" isRequired={false}>
+        https URL of the site's terms and conditions. `null` removes it.
+      </Property>
+    </Properties>
+  </Col>
+  <Col sticky>
+    ```json {{ title: 'sites[].par' }}
+    {
+      "sites": [
+        {
+          "name": "Cobro mensual de agua",
+          "displayName": "Acme Agua",
+          "type": "INT",
+          "category": "COLLECT",
+          "currency": "COP",
+          "language": "es",
+          "email": "ops@example.com",
+          "integration": {
+            "allowPartial": false,
+            "checkoutVersion": "v4"
+          },
+          "control": {
+            "minAmount": 1000,
+            "maxAmount": 5000000,
+            "allowedDays": 127,
+            "allowedHours": "ffffffffffffffffffffffffffffffffffffffffff",
+            "filterPse": false,
+            "filterByBin": false
+          },
+          "par": {
+            "enabled": true,
+            "commerceCode": "597012345678",
+            "requiresApproval": true,
+            "referenceRules": "NUMERIC",
+            "referenceGuide": "https://files.example.com/acme/guide.png",
+            "category": "PUBLIC_SERVICES",
+            "subcategory": "WATER",
+            "maxAmountEnabled": true,
+            "maxAmountLabel": "Tope por cobro",
+            "allowedCurrencies": ["COP"]
+          }
+        }
+      ]
+    }
+    ```
+  </Col>
+</Row>
+
+<Note>
+  Do not confuse `sites[].category` with `sites[].par.category`. The first is the site type you already know; the second is the category of the service charged through PAR.
+</Note>
+
+### Reference rules {{ id: 'reference-rules' }}
+
+`referenceRules` accepts **a name or a regular expression**:
+
+| Value | What it accepts |
+|---|---|
+| `RUT` | A Chilean RUT, with or without dots and with a hyphen: `12.345.678-9` |
+| `ALPHANUMERIC` | Letters and digits, between 1 and 20 characters |
+| `NUMERIC` | Digits only, between 1 and 20 characters |
+
+Names are written **in uppercase**: `rut` responds `422`. If you prefer to define your own format, send a regular expression that **starts with `^` and ends with `$`**, up to 100 characters, for example `^[0-9]{6,12}$`. An unanchored or invalid expression responds `422`.
+
+When reading the configuration, a name comes back already **expanded** to its regular expression.
+
+### Categories {{ id: 'categories' }}
+
+`category` and `subcategory` come from a closed catalogue. A category outside it, or a subcategory that does not belong to the site's category —including a subcategory without a category— responds `422`.
+
+| `category` | Accepted `subcategory` values |
+|---|---|
+| `PUBLIC_SERVICES` | `ENERGY`, `WATER`, `GAS` |
+| `TELECOMMUNICATIONS` | `MOBILE`, `INTERNET`, `TELEVISION` |
+| `EDUCATION` | `SCHOOLS`, `UNIVERSITIES` |
+| `INSURANCE` | `LIFE`, `HEALTH`, `VEHICLES` |
+| `DONATIONS` | `FOUNDATIONS` |
+
+### The site currencies {{ id: 'site-currencies' }}
+
+If you do not send `allowedCurrencies`, the site uses its own currency (`sites[].currency`). That is only valid if the currency is one of the merchant's; if it is not, the response is `422` and asks you to name `allowedCurrencies` explicitly.
+
+The order of `allowedCurrencies` does not matter for [idempotency](/en/onboarding/idempotency): it is sorted before being compared with a previous request.
+
+## What the merchant imposes on its sites {{ id: 'merchant-rules' }}
+
+The merchant's configuration takes precedence over that of its sites, also **after** the site has been registered:
+
+| If the merchant… | Then… |
+|---|---|
+| Sends `enabled: false` | All its sites with PAR are **deactivated** and the `autopay` integration is removed from them. |
+| Goes back to `enabled: true` | The sites **are not reactivated on their own**: each one must be activated with `sites[].par.enabled`. |
+| Has `requiresAutopayApproval` set to `false` | No site requires mandate approval: their `requiresApproval` becomes `false`. |
+
+While the merchant has PAR disabled, trying to send a site with `par.enabled: true` responds `422`. Sending it with `enabled: false` is accepted.
+
+These cascading changes also reach sites that your request **does not name**, so a site can change without appearing in `result.sites`. What is reflected is the synchronization with PAR Portal, in `result.par`.
+
+## The `autopay` integration is managed by Onboarding {{ id: 'autopay-integration' }}
+
+A site with PAR active needs an integration of type `autopay` with the connection to PAR Portal. **You do not have to send it or know its values**: Onboarding maintains it for you.
+
+| Situation | What Onboarding does |
+|---|---|
+| The site ends up with PAR active (merchant and site enabled) | Creates it, or updates it if its values changed |
+| The site is deactivated, or the merchant is disabled | Removes it |
+
+When the site appears in `result.sites`, its result reports that integration like any other, with `type` `autopay` and its `action` (`created`, `updated` or `deleted`):
+
+```json {{ title: 'result.sites[].integrations' }}
+{
+  "result": {
+    "sites": [
+      {
+        "id": 214,
+        "integrations": [
+          { "type": "autopay", "id": 87, "action": "created" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The credentials of that integration belong to the environment and not to any consumer: when a read would include them, they are published masked as `[MASKED]`, whatever the token's permissions.
+
+## Behavior on an update {{ id: 'update-behaviour' }}
+
+An update writes **only what the block names**; everything else keeps its value. This sets it apart from other collections and means you do not have to resend the whole block to change one field:
+
+```json {{ title: 'Turn PAR off on the merchant' }}
+{ "par": { "enabled": false } }
+```
+
+```json {{ title: 'Change a label on a site' }}
+{ "sites": [ { "id": 214, "par": { "maxAmountLabel": "Tope mensual" } } ] }
+```
+
+The exceptions are the **required fields the first time**:
+
+- The first time a merchant receives the block, it must name `enabled`, `authorizationCode` and `notificationEmail`, just like a creation.
+- The first time a site receives the block, it must name `enabled` and `commerceCode`.
+
+From then on, everything is optional. Naming a value that the same merchant or site already has is not considered a conflict: for example, resending the `commerceCode` the site already has is valid.
+
+<Note>
+  A `null` **does clear** optional text fields —`logo`, `termsDocument`, `referenceGuide`, `termsAndConditions`, `maxAmountLabel`, `detainerTag`, `category` and `subcategory`—, unlike other Onboarding fields where it is discarded. The `par` block itself cannot be removed.
+</Note>
+
+Sites are addressed by their `id`, as in any [site update](/en/onboarding/sites#update-behaviour). If the request changes nothing of what is stored, the site is reported as `unchanged` and is not synchronized again.
+
+## What cannot be sent {{ id: 'rejected-par-fields' }}
+
+The block is **strict**: a key that the contract does not declare responds `422` naming it, instead of being ignored.
+
+In addition, these fields are calculated or managed by the platform, and sending them responds `422`:
+
+| Field | Reason |
+|---|---|
+| `par.requiredApprovals` | It is derived from `invoiceApprovers` |
+| `sites[].par.paymentMode` | The payment mode **cannot be set from the API**: every site created here charges in variable mode |
+| `sites[].par.frequency`, `allowedIntervals`, `allowedDays`, `expirationRules` | They belong to the schedule of fixed-mode charges, which is managed from the Panel |
+
+There are also no audit fields (`createdBy`, `createdAt`, `updatedBy`, `updatedAt`): the registry writes them.
+
+## Synchronization with PAR Portal {{ id: 'sync' }}
+
+When the process finishes successfully, Onboarding sends what changed to PAR Portal. It is a step **after the registration**: it never happens during the write, and if it fails **the process is still successful**. The merchant and its sites are already registered; what is pending is for PAR Portal to know about them.
+
+What is synchronized:
+
+- **The merchant**, always first, when the request named `par` or changed its name, document, city, country or status. In that case **all** its sites with PAR are resent.
+- **Each site with PAR** that the request created or modified, or that was deactivated in cascade.
+
+If there was nothing to synchronize, `result.par` does not appear.
+
+For each site, the platform cache is also cleared so the change takes effect. If that clearing fails, the site counts as failed and is retried.
+
+### The result {{ id: 'result-par' }}
+
+<Row>
+  <Col>
+    <Properties>
+      <Property name="result.par.state" type="string">
+        Overall state: `PENDING` while the synchronization has not finished, `SYNCED` if everything was sent, and `FAILED` if something could not be sent.
+      </Property>
+      <Property name="result.par.merchant" type="string">
+        State of the merchant: `PENDING`, `SYNCED`, `FAILED` or `SKIPPED`.
+      </Property>
+      <Property name="result.par.sites" type="array">
+        One entry per site with its `id` and its `state`, with the same values. `SKIPPED` means it was not sent: either because the merchant was not accepted or because there was nothing to send.
+      </Property>
+      <Property name="result.par.detail" type="string">
+        Present only if there was a failure. Summarizes the cause, up to 191 characters.
+      </Property>
+    </Properties>
+
+    The [process query](/en/onboarding/process-status) responds `OK` with `result.par.state` as `PENDING` from the very first moment; the final state arrives when the synchronization finishes.
+  </Col>
+  <Col sticky>
+    ```json {{ title: 'result.par · synchronized' }}
+    {
+      "result": {
+        "merchantId": 18,
+        "par": {
+          "state": "SYNCED",
+          "merchant": "SYNCED",
+          "sites": [
+            { "id": 214, "state": "SYNCED" }
+          ]
+        }
+      }
+    }
+    ```
+
+    ```json {{ title: 'result.par · failed' }}
+    {
+      "result": {
+        "merchantId": 18,
+        "par": {
+          "state": "FAILED",
+          "merchant": "FAILED",
+          "sites": [
+            { "id": 214, "state": "SKIPPED" }
+          ],
+          "detail": "merchant: 422 The notification email is invalid."
+        }
+      }
+    }
+    ```
+  </Col>
+</Row>
+
+### The notification waits for the synchronization {{ id: 'notification-waits' }}
+
+If your request generates a synchronization, **the [Notification](/en/onboarding/notification) webhook is not sent when the process finishes, but when the synchronization is resolved** (`SYNCED` or `FAILED`). This way, the `result` you receive already carries the final state of `result.par` and you do not have to query it again.
+
+If you poll the process, interpret `result.par.state` the same way: `PENDING` means there is no final state yet.
+
+### Retries {{ id: 'sync-retries' }}
+
+The synchronization retries on its own, with the same policy as the [notification](/en/onboarding/notification#delivery-retries): up to **6 attempts** with increasing waits.
+
+| PAR Portal response | Outcome |
+|---|---|
+| Accepted | `SYNCED` |
+| No response, network or server error (`5xx`), `408`, `425` or `429` | Retried |
+| Any other rejection, such as a `422` | `FAILED` immediately, with no retries |
+
+Once the attempts are exhausted, it ends as `FAILED`. If the **merchant** fails, its sites are not sent and stay as `SKIPPED`.
+
+<Note type="warning">
+  A `result.par.state` of `FAILED` **does not undo the registration** and is not retried automatically once closed. If you see it, fix the cause given in `detail` if it depends on your data —for example, an invalid email— and contact your Placetopay representative with the `processId` so it can be synchronized again.
+</Note>
+
+PAR Portal may return an authorization code for the merchant. If it differs from the one you sent, Onboarding **keeps it**, and it is the one you will see when [reading the configuration](#reading).
+
+## Reading the configuration {{ id: 'reading' }}
+
+The `par` blocks can be read back, but **only with a token that includes `onboarding:par`**, in addition to `onboarding:read`. Without the PAR permission, the read works but does not mention PAR at all: it does not return an error.
+
+- [`GET /api/merchants/{merchantId}`](/en/onboarding/show-merchant#par-blocks) returns the merchant's `par` block and that of each site. A merchant or site without PAR returns it as `null`. The individual site query (`GET /api/sites/{siteId}`) does not include it.
+- A site reports `enabled`, `commerceCode`, `requiresApproval`, `paymentMode` (`VARIABLE` or `FIXED`), `maxAmountEnabled`, `maxAmountLabel`, `allowedCurrencies`, `category`, `subcategory`, `referenceRules`, `referenceGuide`, `allowCaptureDetainer`, `detainerTag` and `termsAndConditions`; and, for a `FIXED` mode site, also `frequency`, `allowedIntervals` and `expirationRules`.
+- The merchant reports, besides what you send, `requiredApprovals`.
+
+<Note>
+  A `FIXED` mode site only exists if it was configured from the Panel. If you modify it from the API, it keeps its mode and its schedule, and **it does not accept a maximum amount**: `maxAmountEnabled` and `maxAmountLabel` are ignored.
+</Note>
+
+## Block errors {{ id: 'par-errors' }}
+
+All validation errors arrive as `422`, with the key of the field that failed. The most common ones:
+
+| Field | Cause |
+|---|---|
+| `par` | PAR is not enabled in the environment, or the block carries a key the contract does not declare |
+| `par.enabled`, `par.authorizationCode`, `par.notificationEmail` | Missing the first time the merchant receives the block |
+| `par.authorizationCode` | Another merchant already has it (`has already been taken`) |
+| `par.invoiceApprovers` | It is required and missing, or it carries more than one email |
+| `par.invoiceApprovers.0` | The email does not belong to a user allowed to approve PAR invoices |
+| `par.requiredApprovals` | It was sent: it is calculated automatically |
+| `sites.0.par` | The merchant has no `par`, or the block carries an undeclared key |
+| `sites.0.par.enabled` | PAR activation was requested on a site under a disabled merchant |
+| `sites.0.par.commerceCode` | It is not digits only, exceeds 20, or another site already has it |
+| `sites.0.par.paymentMode` | It was sent: it cannot be set from the API |
+| `sites.0.par.referenceRules` | It is not `RUT`, `ALPHANUMERIC`, `NUMERIC` or a valid anchored expression |
+| `sites.0.par.subcategory` | It does not belong to the site's category |
+| `sites.0.par.allowedCurrencies.0` | It is not a merchant currency, or not three uppercase letters |
+| `par.logo`, `par.termsDocument`, `sites.0.par.referenceGuide`, `sites.0.par.termsAndConditions` | It is not a public https URL of up to 255 characters |
+
+The general error format is in [Errors](/en/onboarding/errors).
+
+## What's next? {{ id: 'par-next' }}
+
+- [Sites](/en/onboarding/sites)
+- [Site integrations](/en/onboarding/site-integrations)
+- [Check the process](/en/onboarding/process-status)
+- [Notification](/en/onboarding/notification)
+- [API reference](/en/onboarding/api/reference/merchants)
