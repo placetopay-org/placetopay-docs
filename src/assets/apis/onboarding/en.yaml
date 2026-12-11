@@ -31,8 +31,10 @@ paths:
           in: header
           required: true
           description: |
-            Token de acceso con el permiso `onboarding:create`. Si algún sitio trae
-            `threeDS.seglan` o `threeDS.transbank`, el token debe incluir además `onboarding:enroll`.
+            Access token with the `onboarding:create` permission. If any site carries
+            `threeDS.seglan` or `threeDS.transbank`, the token must also include `onboarding:enroll`.
+            If the body names the `par` block, on the merchant or on a site, it must also include
+            `onboarding:par`.
           schema:
             type: string
             example: Bearer 1|tu-token-de-acceso
@@ -112,6 +114,8 @@ paths:
           description: |
             El token no incluye el permiso requerido: `onboarding:create` o, si algún sitio trae
             `threeDS.seglan` o `threeDS.transbank`, `onboarding:enroll`.
+            If the body names the `par` block, on the merchant or on a site, it also requires
+            `onboarding:par`.
           content:
             application/json:
               schema:
@@ -159,7 +163,9 @@ paths:
         - name: Authorization
           in: header
           required: true
-          description: Token de acceso con el permiso `onboarding:read`.
+          description: |
+            Access token with the `onboarding:read` permission. For the response to include the `par`
+            blocks of the merchant and of its sites, the token must also include `onboarding:par`.
           schema:
             type: string
             example: Bearer 1|tu-token-de-acceso
@@ -220,7 +226,9 @@ paths:
         - name: Authorization
           in: header
           required: true
-          description: Token de acceso con el permiso `onboarding:update`.
+          description: |
+            Access token with the `onboarding:update` permission. If the body names the `par` block, on
+            the merchant or on a site, the token must also include `onboarding:par`.
           schema:
             type: string
             example: Bearer 1|tu-token-de-acceso
@@ -282,7 +290,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: El token no incluye el permiso `onboarding:update`.
+          description: |
+            The token does not include the `onboarding:update` permission, or the body names the `par`
+            block and the token does not include `onboarding:par`.
           content:
             application/json:
               schema:
@@ -707,6 +717,8 @@ components:
           $ref: '#/components/schemas/TravelAgency'
         control:
           $ref: '#/components/schemas/Control'
+        par:
+          $ref: '#/components/schemas/MerchantPar'
         integrations:
           type: array
           minItems: 1
@@ -1853,6 +1865,8 @@ components:
           $ref: '#/components/schemas/SiteDispersionBlock'
         metadata:
           $ref: '#/components/schemas/Site-Metadata'
+        par:
+          $ref: '#/components/schemas/SitePar'
         integrations:
           type: array
           minItems: 1
@@ -2540,6 +2554,8 @@ components:
               type: integer
             paymentFacilitator:
               type: [integer, 'null']
+        par:
+          $ref: '#/components/schemas/MerchantParRead'
         paymentMethods:
           type: array
           description: Medios de pago del comercio, por su `id`.
@@ -3095,6 +3111,8 @@ components:
               franchise:
                 type: [string, 'null']
                 description: '`null` en las promociones generales.'
+        par:
+          $ref: '#/components/schemas/SiteParRead'
         dispersion:
           type: [object, 'null']
           description: Configuración de dispersión del sitio. `null` si el sitio nunca se configuró.
@@ -3353,6 +3371,325 @@ components:
             Configuración tal como está registrada, **en claro**. Normalmente es un objeto; uno vacío
             sale como `[]`.
 
+    MerchantPar:
+      title: par
+      type: object
+      description: |
+        Recurring payments (PAR) configuration of the merchant. Requires the `onboarding:par`
+        permission: a body that names the block, on the merchant or on a site, with a token that does
+        not include it responds `403`.
+
+        The block is **strict**: a key the contract does not declare responds `422` naming it. If the
+        environment does not have PAR enabled, the block is rejected with `422`.
+
+        The first time a merchant receives the block, `enabled`, `authorizationCode` and
+        `notificationEmail` are required. From then on, the update writes only what is named.
+      properties:
+        enabled:
+          type: boolean
+          description: |
+            Enables PAR for the merchant. With `false`, all its sites with PAR are deactivated and lose
+            the `autopay` integration; going back to `true` does not reactivate them on its own.
+          example: true
+        authorizationCode:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: The merchant's authorization code in PAR. Unique among merchants.
+          example: AUTH-ACME-0001
+        notificationEmail:
+          type: string
+          format: email
+          maxLength: 80
+          description: Email address where PAR reports what happens with the mandates.
+          example: avisos@example.com
+        requiresAutopayApproval:
+          type: boolean
+          description: |
+            Allows sites to require approval of each mandate. With `false`, the `requiresApproval` of
+            all its sites becomes `false`.
+          example: true
+        requiresInvoiceApproval:
+          type: boolean
+          description: |
+            Invoices charged through PAR require approval from a responsible person. With `true`,
+            `invoiceApprovers` is required, unless the merchant already has an approver stored. With
+            `false`, the list is still validated (more than one email, or one that is not an approver,
+            responds `422`) and then it is not stored.
+          example: true
+        invoiceApprovers:
+          type: array
+          maxItems: 1
+          description: |
+            Emails of the people who approve invoices. It accepts a single element, which must belong
+            to a back office user allowed to approve PAR invoices.
+          items:
+            type: string
+            format: email
+            maxLength: 255
+          example:
+            - aprobador@example.com
+        logo:
+          type: [string, 'null']
+          maxLength: 255
+          description: https URL of the merchant's logo. `null` removes it.
+          example: https://files.example.com/acme/logo.png
+        termsDocument:
+          type: [string, 'null']
+          maxLength: 255
+          description: https URL of the merchant's terms document. `null` removes it.
+          example: https://files.example.com/acme/terms.pdf
+        requiredApprovals:
+          type: [integer, 'null']
+          readOnly: true
+          description: |
+            Number of approvals an invoice requires: as many as `invoiceApprovers`, or `null` if
+            `requiresInvoiceApproval` is `false`. The registry calculates it and it is only published on read; sending
+            it responds `422`.
+
+    SitePar:
+      title: par
+      type: object
+      description: |
+        Recurring payments (PAR) configuration of the site. A site can only carry it if its merchant
+        has the `par` block, in the same body or stored earlier. Requires the `onboarding:par`
+        permission.
+
+        The block is **strict**: an undeclared key responds `422`. The first time a site receives the
+        block, `enabled` and `commerceCode` are required; from then on, the update writes only what is
+        named.
+
+        The schedule of fixed-mode charges (`frequency`, `allowedIntervals`, `allowedDays`,
+        `expirationRules`) and the audit fields are not part of the request.
+      properties:
+        enabled:
+          type: boolean
+          description: |
+            Activates PAR on the site. It can only be `true` if PAR is enabled on the merchant;
+            otherwise, it responds `422`.
+          example: true
+        commerceCode:
+          type: string
+          pattern: '^[0-9]+$'
+          maxLength: 20
+          description: |
+            The site's commerce code in PAR. Digits only and unique: neither another registered site
+            nor another site in the same body can have it.
+          example: '597012345678'
+        requiresApproval:
+          type: boolean
+          description: |
+            Each mandate of the site must be approved before it becomes active. It only takes effect
+            if the merchant has `requiresAutopayApproval` set to `true`.
+          example: true
+        paymentMode:
+          type: string
+          readOnly: true
+          enum: [VARIABLE, FIXED]
+          description: |
+            Payment mode. It cannot be set from the API: sending it responds `422`. Every site created
+            here charges in `VARIABLE` mode; `FIXED` is only configured from the back office.
+        referenceRules:
+          type: string
+          maxLength: 100
+          description: |
+            Format of the buyer's payment reference: `RUT`, `ALPHANUMERIC`, `NUMERIC` (uppercase) or a
+            regular expression that starts with `^` and ends with `$`. Defaults to `RUT`. On read, a
+            name comes back expanded to its expression.
+          example: NUMERIC
+        referenceGuide:
+          type: [string, 'null']
+          maxLength: 255
+          description: https URL of the guide for finding the reference. `null` removes it.
+          example: https://files.example.com/acme/guide.png
+        category:
+          type: [string, 'null']
+          enum: [PUBLIC_SERVICES, TELECOMMUNICATIONS, EDUCATION, INSURANCE, DONATIONS, null]
+          description: Category of the service the site charges for. `null` removes it.
+          example: PUBLIC_SERVICES
+        subcategory:
+          type: [string, 'null']
+          description: |
+            Subcategory, which must belong to the site's `category`:
+
+            | `category` | `subcategory` |
+            |---|---|
+            | `PUBLIC_SERVICES` | `ENERGY`, `WATER`, `GAS` |
+            | `TELECOMMUNICATIONS` | `MOBILE`, `INTERNET`, `TELEVISION` |
+            | `EDUCATION` | `SCHOOLS`, `UNIVERSITIES` |
+            | `INSURANCE` | `LIFE`, `HEALTH`, `VEHICLES` |
+            | `DONATIONS` | `FOUNDATIONS` |
+          example: WATER
+        maxAmountEnabled:
+          type: boolean
+          description: The buyer sets a maximum amount per charge. It does not apply to a `FIXED` mode site.
+          example: true
+        maxAmountLabel:
+          type: [string, 'null']
+          maxLength: 60
+          description: Text used to ask for the maximum amount. Only kept with `maxAmountEnabled` set to `true`.
+          example: Tope por cobro
+        allowedCurrencies:
+          type: array
+          minItems: 1
+          description: |
+            Currencies in which the site accepts mandates. All must be merchant currencies
+            (`currencies`), with no repeats. Defaults to the site's currency, which must then be one of
+            the merchant's. The order does not matter for idempotency.
+          items:
+            type: string
+            pattern: '^[A-Z]{3}$'
+          example:
+            - COP
+        allowCaptureDetainer:
+          type: boolean
+          description: The site allows capturing the "advisor" field when creating a mandate.
+          example: false
+        detainerTag:
+          type: [string, 'null']
+          maxLength: 60
+          description: Text of that field. Only kept with `allowCaptureDetainer` set to `true`.
+        termsAndConditions:
+          type: [string, 'null']
+          maxLength: 255
+          description: https URL of the site's terms and conditions. `null` removes it.
+          example: https://files.example.com/acme/site-terms.pdf
+
+    ParSyncResult:
+      title: ParSyncResult
+      type: object
+      description: |
+        State of the synchronization with PAR Portal. It is published in `result.par` when the
+        request generates a synchronization: if it names `par`, if it changes the name, document, city,
+        country or `active` of a merchant with PAR, or if it modifies any field of one of its sites
+        with PAR, even when the body does not name `par`.
+
+        It starts as `PENDING` and is resolved to `SYNCED` or `FAILED`. If there is a synchronization,
+        the process notification is sent when it is resolved. A `FAILED` result does not undo the
+        registration.
+      required:
+        - state
+        - merchant
+        - sites
+      properties:
+        state:
+          type: string
+          enum: [PENDING, SYNCED, FAILED]
+          description: Overall state of the synchronization.
+          example: SYNCED
+        merchant:
+          type: string
+          enum: [PENDING, SYNCED, FAILED, SKIPPED]
+          description: State of the merchant, which is always sent before its sites.
+          example: SYNCED
+        sites:
+          type: array
+          description: One element per synchronized site.
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+                example: 214
+              state:
+                type: string
+                enum: [PENDING, SYNCED, FAILED, SKIPPED]
+                description: |
+                  `SKIPPED` means it was not sent: either because the merchant was not accepted, or
+                  because there was nothing to send.
+                example: SYNCED
+        detail:
+          type: string
+          maxLength: 191
+          description: Summary of the cause. Present only if there was a failure.
+
+    MerchantParRead:
+      title: par
+      type: [object, 'null']
+      description: |
+        Recurring payments (PAR) configuration of the merchant. **Only published with a token that
+        includes `onboarding:par`**: without that permission the key does not appear. It is `null` if
+        the merchant never received the block.
+      properties:
+        enabled:
+          type: boolean
+        authorizationCode:
+          type: [string, 'null']
+          description: |
+            The merchant's authorization code. If PAR Portal answered with one different from the one
+            sent, it is the one Onboarding kept.
+        requiresAutopayApproval:
+          type: boolean
+        requiresInvoiceApproval:
+          type: boolean
+        invoiceApprovers:
+          type: array
+          items:
+            type: string
+            format: email
+        requiredApprovals:
+          type: [integer, 'null']
+          description: As many as `invoiceApprovers`, or `null` if invoice approval is not required.
+        notificationEmail:
+          type: [string, 'null']
+        logo:
+          type: [string, 'null']
+        termsDocument:
+          type: [string, 'null']
+
+    SiteParRead:
+      title: par
+      type: [object, 'null']
+      description: |
+        Recurring payments (PAR) configuration of the site. **Only published with a token that includes
+        `onboarding:par`**, inside the merchant query: neither without the permission nor in the
+        individual site query. It is `null` if the site never received the block.
+      properties:
+        enabled:
+          type: boolean
+        commerceCode:
+          type: [string, 'null']
+        requiresApproval:
+          type: boolean
+        paymentMode:
+          type: string
+          enum: [VARIABLE, FIXED]
+        maxAmountEnabled:
+          type: boolean
+          description: Always `false` on a `FIXED` mode site, which does not accept a maximum amount.
+        maxAmountLabel:
+          type: [string, 'null']
+        allowedCurrencies:
+          type: array
+          items:
+            type: string
+        frequency:
+          type: [string, 'null']
+          description: Always present. It only has a value on a `FIXED` mode site; on a `VARIABLE` one it is `null`.
+        allowedIntervals:
+          type: [array, 'null']
+          items:
+            type: integer
+          description: Always present. It only has a value on a `FIXED` mode site; on a `VARIABLE` one it is `null`.
+        expirationRules:
+          type: [object, 'null']
+          description: Always present. It only has a value on a `FIXED` mode site; on a `VARIABLE` one it is `null`.
+        category:
+          type: [string, 'null']
+        subcategory:
+          type: [string, 'null']
+        referenceRules:
+          type: [string, 'null']
+          description: The regular expression, also when a name such as `RUT` was sent.
+        referenceGuide:
+          type: [string, 'null']
+        allowCaptureDetainer:
+          type: boolean
+        detainerTag:
+          type: [string, 'null']
+        termsAndConditions:
+          type: [string, 'null']
+
     Process:
       title: Process
       type: object
@@ -3443,6 +3780,8 @@ components:
               action:
                 type: string
                 enum: [created, updated, unchanged]
+        par:
+          $ref: '#/components/schemas/ParSyncResult'
         sites:
           type: array
           description: Una entrada por sitio escrito.
@@ -3488,7 +3827,10 @@ components:
                 enum: [created, updated, unchanged]
               integrations:
                 type: array
-                description: Presente solo si el sitio escribió integraciones.
+                description: |
+                  Present only if the site wrote integrations. It includes the `autopay` integration
+                  that Onboarding manages on a site with PAR; in that case `action` can also be
+                  `deleted`.
                 items:
                   type: object
                   properties:
@@ -3498,7 +3840,7 @@ components:
                       type: integer
                     action:
                       type: string
-                      enum: [created, updated, unchanged]
+                      enum: [created, updated, unchanged, deleted]
               threeDS:
                 type: object
                 description: |
