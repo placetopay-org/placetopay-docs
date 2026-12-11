@@ -52,10 +52,10 @@ Order matters: PAR Portal receives **the merchant first and then its sites**.
         If `true`, sites can require each mandate to be approved before it becomes active. Defaults to `false`.
       </Property>
       <Property name="requiresInvoiceApproval" type="boolean" isRequired={false}>
-        If `true`, invoices charged through PAR require approval from a responsible person, and `invoiceApprovers` becomes mandatory. Defaults to `false`.
+        If `true`, invoices charged through PAR require approval from a responsible person, and `invoiceApprovers` becomes mandatory, unless the merchant already has an approver stored. Defaults to `false`.
       </Property>
       <Property name="invoiceApprovers" type="array" isRequired={false}>
-        Emails of the people who approve invoices. It accepts **a single element**. Each email must belong to a Panel user allowed to approve PAR invoices; one that does not responds `422` pointing to its position. If `requiresInvoiceApproval` is `false`, the list is discarded.
+        Emails of the people who approve invoices. It accepts **a single element**. Each email must belong to a Panel user allowed to approve PAR invoices; one that does not responds `422` pointing to its position. If `requiresInvoiceApproval` is `false`, the list is **still validated** —more than one email, or one that is not an approver, responds `422`— and then it is not stored.
       </Property>
       <Property name="logo" type="string" isRequired={false}>
         https URL of the merchant's logo. Up to 255 characters. `null` removes it.
@@ -410,7 +410,7 @@ All validation errors arrive as `422`, with the key of the field that failed. Th
 | `par` | PAR is not enabled in the environment, or the block carries a key the contract does not declare |
 | `par.enabled`, `par.authorizationCode`, `par.notificationEmail` | Missing the first time the merchant receives the block |
 | `par.authorizationCode` | Another merchant already has it (`has already been taken`) |
-| `par.invoiceApprovers` | It is required and missing, or it carries more than one email |
+| `par.invoiceApprovers` | It is required and missing (the merchant has no approver stored), it is empty with `requiresInvoiceApproval` set to `true`, or it carries more than one email, even with `requiresInvoiceApproval` set to `false` |
 | `par.invoiceApprovers.0` | The email does not belong to a user allowed to approve PAR invoices |
 | `par.requiredApprovals` | It was sent: it is calculated automatically |
 | `sites.0.par` | The merchant has no `par`, or the block carries an undeclared key |
