@@ -832,91 +832,7 @@ paths:
                       example: "123456789012345"
 
                     paymentFacilitator:
-                      type: "object"
-                      additionalProperties: false
-                      description: "Información del facilitador de pago y subcomercio asociado. Este objeto es **requerido** si el comercio opera bajo el modelo **FULL STACK**."
-                      required:
-                        - subMerchant
-                      properties:
-                        subMerchant:
-                          type: "object"
-                          description: "Información detallada del subcomercio."
-                          required:
-                            - id
-                            - document
-                            - name
-                            - mcc
-                            - address
-                            - contact
-                          properties:
-                            id:
-                              type: "string"
-                              description: "Identificador del subcomercio ante el Payment Facilitator y/o la marca."
-                              example: "SUB12345"
-                            document:
-                              type: "string"
-                              description: "Documento de identificación fiscal del subcomercio."
-                              example: "900123456"
-                            name:
-                              type: "string"
-                              description: "Nombre o razón social del subcomercio."
-                              example: "Tienda Ejemplo S.A.S."
-                            mcc:
-                              type: "string"
-                              pattern: '^[0-9]{4}$'
-                              description: "Merchant Category Code."
-                              example: "5999"
-                              maxLength: 4
-                              minLength: 4
-                            address:
-                              type: "object"
-                              required:
-                                - line
-                                - city
-                                - postalCode
-                                - country
-                              properties:
-                                line:
-                                  type: "string"
-                                  description: "Línea de dirección principal del subcomercio."
-                                  example: "Calle 123 #45-67"
-                                city:
-                                  type: "string"
-                                  maxLength: 13
-                                  description: "Ciudad. Si excede la longitud, se recortará a 13 posiciones."
-                                  example: "Bogotá"
-                                state:
-                                  type: "string"
-                                  description: "Estado o departamento. Campo opcional."
-                                  example: "Cundinamarca"
-                                postalCode:
-                                  type: "string"
-                                  description: "Código postal."
-                                  example: "110111"
-                                country:
-                                  type: "string"
-                                  pattern: '^[A-Z]{3}$'
-                                  description: "Código de país conforme a la norma [ISO 3166-1 alpha-3](https://es.wikipedia.org/wiki/ISO_3166-1_alfa-3)."
-                                  example: "COL"
-                            contact:
-                              type: "object"
-                              required:
-                                - url
-                              properties:
-                                phone:
-                                  type: "string"
-                                  description: "Teléfono de contacto. Opcional (se recomienda enviar con indicativo de país)."
-                                  example: "+573001234567"
-                                email:
-                                  type: "string"
-                                  format: "email"
-                                  description: "Correo electrónico de contacto. Opcional."
-                                  example: "contacto@tiendaejemplo.com"
-                                url:
-                                  type: "string"
-                                  format: "uri"
-                                  description: "Sitio web o URL de presencia digital del subcomercio."
-                                  example: "https://www.tiendaejemplo.com"
+                      $ref: "#/components/schemas/PaymentFacilitator"
                   x-conditional: paymentFacilitator
                 idempotenceKey:
                   type: "string"
@@ -1148,6 +1064,355 @@ paths:
                     type: "string"
                     description: "URL a la que se enviará una notificación HTTP con la información de la transacción una vez que esta haya sido procesada. Ver más en [Notificación](/gateway/notification)"
                     example: "https://your-site.com/your-notification-path"
+  /gateway/account-validation:
+    post:
+      summary: "Verificación de cuenta"
+      operationId: "post-gateway-account-validation"
+      description: |
+        Este servicio permite verificar con la red que una tarjeta es válida y está activa, sin realizar un cobro.
+
+        El servicio debe estar habilitado para el sitio y el medio de pago debe soportar la verificación de cuenta.
+
+        Una respuesta con código HTTP 200 indica que la verificación fue procesada, no que fue aprobada. El resultado se debe leer en `status.status`.
+      tags:
+        - "Procesamiento de transacción"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                locale:
+                  type: "string"
+                  description: "Idioma de los mensajes de la respuesta."
+                  example: "es_CO"
+                auth:
+                  $ref: "../base/es.yaml#/components/schemas/Authentication"
+                payer:
+                  $ref: "../base/es.yaml#/components/schemas/Person"
+                buyer:
+                  $ref: "../base/es.yaml#/components/schemas/Person"
+                payment:
+                  title: "Payment"
+                  type: "object"
+                  description: "Información de la verificación. No admite dispersiones."
+                  properties:
+                    reference:
+                      type: "string"
+                      minLength: 1
+                      maxLength: 32
+                      description: "Referencia del comercio para identificar la verificación."
+                      example: "VERIFY-0001"
+                  required:
+                    - "reference"
+                instrument:
+                  title: "Instrument"
+                  type: "object"
+                  description: "Medio de pago a verificar. Se debe enviar `card` o `token`."
+                  properties:
+                    card:
+                      title: "Card"
+                      type: "object"
+                      description: "Información de la tarjeta."
+                      properties:
+                        number:
+                          type: "string"
+                          maxLength: 20
+                          description: "Número de la tarjeta."
+                          example: "4111111111111111"
+                        expiration:
+                          type: "string"
+                          pattern: "^(0[1-9]|1[0-2])\\/\\d{2}$"
+                          description: "Fecha de expiración en formato MM/YY."
+                          example: "12/30"
+                        cvv:
+                          type: "string"
+                          pattern: "^\\d{3,4}$"
+                          minLength: 3
+                          maxLength: 4
+                          description: "Código de seguridad de la tarjeta."
+                          example: "123"
+                      required:
+                        - "number"
+                        - "expiration"
+                    token:
+                      title: "Token"
+                      type: "object"
+                      description: "Tarjeta previamente tokenizada. Se debe enviar `token` o `subtoken`."
+                      properties:
+                        token:
+                          type: "string"
+                          minLength: 64
+                          maxLength: 64
+                          description: "Código generado para identificar la tarjeta en el sistema."
+                        subtoken:
+                          type: "string"
+                          minLength: 16
+                          maxLength: 16
+                          description: "Código alterno generado para identificar la tarjeta."
+                        cvv:
+                          type: "string"
+                          pattern: "^\\d{3,4}$"
+                          minLength: 3
+                          maxLength: 4
+                          description: "Código de seguridad, cuando el usuario está presente en la operación."
+                          example: "123"
+                      x-conditional:
+                        - "token"
+                        - "subtoken"
+                  x-conditional:
+                    - "card"
+                    - "token"
+                additional:
+                  type: "object"
+                  description: |
+                    Objeto dinámico clave valor con información que se desee guardar con la verificación. Las siguientes claves **NO** son permitidas: `_accountNumber`, `userAgent`, `fingerprint`, `sourcePlatform`, `tokenizationID`, `trazabilyCode`, `transactionCycle`, `RequestId`, `PartnerAuthCode`, `onTest`, `threeDSEnrolled`, `threeDSAuthenticated`. Otras claves reservadas por el sistema tampoco son permitidas.
+                    Ver más en [Datos adicionales](/gateway/additional-data)
+                metadata:
+                  type: "object"
+                  description: "Objeto dinámico clave valor con información adicional que solicitan los servicios externos."
+                  properties:
+                    paymentFacilitator:
+                      $ref: "#/components/schemas/PaymentFacilitator"
+                  x-conditional:
+                    - "paymentFacilitator"
+                idempotenceKey:
+                  type: "string"
+                  maxLength: 21
+                  description: |
+                    Clave única para identificar la verificación. Si se repite la solicitud con la misma clave, se retorna el resultado original con código HTTP 208, aunque haya sido rechazado. La clave es independiente de la usada en `/gateway/process`. Ver más en [Control de Idempotencia](/gateway/idempotency)
+                  example: "VERIFY-ABCD1234"
+                ipAddress:
+                  type: "string"
+                  description: "Dirección IP del usuario (IPv4 o IPv6)."
+                  example: "127.0.0.1"
+                userAgent:
+                  type: "string"
+                  description: "Agente de usuario del navegador."
+                  example: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+              required:
+                - "auth"
+                - "payer"
+                - "payment"
+                - "instrument"
+            examples:
+              card:
+                summary: "Verificación con tarjeta"
+                value:
+                  locale: "es_CO"
+                  auth: &accountValidationAuth
+                    login: "aabbccdd1234567890aabbccdd123456"
+                    tranKey: "ABC123example456trankey+789abc012def3456ABC="
+                    nonce: "NjE0OWVkODgwYjNhNw=="
+                    seed: "2026-12-15T10:29:12-05:00"
+                  payer: &accountValidationPayer
+                    name: "John"
+                    surname: "Doe"
+                    email: "john.doe@example.com"
+                  payment:
+                    reference: "VERIFY-0001"
+                  instrument:
+                    card:
+                      number: "4111111111111111"
+                      expiration: "12/30"
+                      cvv: "123"
+                  idempotenceKey: "VERIFY-ABCD1234"
+                  ipAddress: "127.0.0.1"
+                  userAgent: "Mozilla/5.0"
+              token:
+                summary: "Verificación con token"
+                value:
+                  locale: "es_CO"
+                  auth: *accountValidationAuth
+                  payer: *accountValidationPayer
+                  payment:
+                    reference: "VERIFY-0002"
+                  instrument:
+                    token:
+                      token: "faketoken12f233bd8f5d42138d681bf07ea8295429df07a4af287703e30c891"
+                      cvv: "123"
+                  ipAddress: "127.0.0.1"
+                  userAgent: "Mozilla/5.0"
+      responses:
+        200:
+          description: "Verificación procesada. El resultado se encuentra en `status.status`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountValidationResponse"
+              examples:
+                approved:
+                  summary: "Aprobada"
+                  value: &accountValidationApproved
+                    status:
+                      status: "APPROVED"
+                      reason: "00"
+                      message: "Aprobada"
+                      date: "2026-12-15T10:29:14-05:00"
+                    date: "2026-12-15T10:29:13-05:00"
+                    transactionDate: "2026-12-15T10:29:13-05:00"
+                    internalReference: 12345
+                    reference: "VERIFY-0001"
+                    paymentMethod: "PS_VS"
+                    franchise: "visa"
+                    franchiseName: "Visa"
+                    issuerName: null
+                    amount:
+                      currency: "CLP"
+                      total: 0
+                    conversion:
+                      from:
+                        currency: "CLP"
+                        total: 0
+                      to:
+                        currency: "CLP"
+                        total: 0
+                      factor: 1
+                    authorization: "123456"
+                    receipt: "123456789012"
+                    type: "ACCOUNT_VALIDATION"
+                    refunded: false
+                    lastDigits: "1111"
+                    provider: "PAYSTUDIO"
+                    discount: null
+                    processorFields:
+                      id: "e67122e3b9af1f7f72eacd430996d94b"
+                      b24: "00"
+                    additional:
+                      bin: "411111"
+                      cardType: "C"
+                      brandCode: "123456789012345"
+                rejected:
+                  summary: "Rechazada"
+                  value:
+                    status:
+                      status: "REJECTED"
+                      reason: "05"
+                      message: "Transacción no pudo ser procesada"
+                      date: "2026-12-15T10:29:14-05:00"
+                    date: "2026-12-15T10:29:13-05:00"
+                    transactionDate: "2026-12-15T10:29:13-05:00"
+                    internalReference: 12346
+                    reference: "VERIFY-0003"
+                    paymentMethod: "PS_VS"
+                    franchise: "visa"
+                    franchiseName: "Visa"
+                    issuerName: null
+                    amount:
+                      currency: "CLP"
+                      total: 0
+                    conversion:
+                      from:
+                        currency: "CLP"
+                        total: 0
+                      to:
+                        currency: "CLP"
+                        total: 0
+                      factor: 1
+                    authorization: "000000"
+                    receipt: "123456789013"
+                    type: "ACCOUNT_VALIDATION"
+                    refunded: false
+                    lastDigits: "2449"
+                    provider: "PAYSTUDIO"
+                    discount: null
+                    processorFields:
+                      id: "f78233f4cab02a808ffbde541aa7ea5c"
+                      b24: "05"
+                    additional:
+                      bin: "470438"
+                      cardType: "C"
+        208:
+          description: "La `idempotenceKey` ya fue usada: se retorna la verificación original sin procesarla de nuevo."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountValidationResponse"
+              examples:
+                repeated:
+                  summary: "Solicitud repetida"
+                  value: *accountValidationApproved
+        400:
+          description: |
+            Solicitud inválida o autenticación fallida. No se crea la verificación.
+
+            Motivos posibles en `status.reason`:
+
+            - `401`: autenticación fallida.
+            - `BR`: campo inválido, instrumento no soportado, verificación deshabilitada para el sitio o no soportada por el medio de pago.
+            - `X3`: falta `payment` o la referencia es inválida.
+            - `XN`: tarjeta o token inválido.
+            - `XD`: fecha de expiración inválida.
+            - `SU`: el sitio no tiene un servicio activo para la tarjeta (`status.status` es `REJECTED`).
+          content:
+            application/json:
+              schema:
+                type: "object"
+                properties:
+                  status:
+                    $ref: "../base/es.yaml#/components/schemas/Status"
+                required:
+                  - "status"
+              examples:
+                disabled:
+                  summary: "Verificación deshabilitada para el sitio"
+                  value:
+                    status:
+                      status: "FAILED"
+                      reason: "BR"
+                      message: "La verificación de cuenta se encuentra deshabilitada para el comercio"
+                      date: "2026-12-15T10:29:14-05:00"
+                invalidReference:
+                  summary: "Referencia faltante o inválida"
+                  value:
+                    status:
+                      status: "FAILED"
+                      reason: "X3"
+                      message: "Referencia inválida"
+                      date: "2026-12-15T10:29:14-05:00"
+                authentication:
+                  summary: "Autenticación fallida"
+                  value:
+                    status:
+                      status: "FAILED"
+                      reason: "401"
+                      message: "Autenticación fallida 102"
+                      date: "2026-12-15T10:29:14-05:00"
+        422:
+          description: "Las credenciales no están habilitadas para procesar desde el origen de la solicitud."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                properties:
+                  status:
+                    $ref: "../base/es.yaml#/components/schemas/Status"
+                required:
+                  - "status"
+              example:
+                status:
+                  status: "FAILED"
+                  reason: "SU"
+                  message: "Sus credenciales no estan habilitadas para procesar por este origen"
+                  date: "2026-12-15T10:29:14-05:00"
+        425:
+          description: "Se repitió la `idempotenceKey` menos de 60 segundos después de una solicitud que sigue en curso o que no llegó a crear la verificación. Se debe reintentar más tarde."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                properties:
+                  status:
+                    $ref: "../base/es.yaml#/components/schemas/Status"
+                required:
+                  - "status"
+              example:
+                status:
+                  status: "REJECTED"
+                  reason: "TE"
+                  message: "La operación fue bloqueada por integridad, enviar de nuevo más tarde"
+                  date: "2026-12-15T10:29:14-05:00"
   /gateway/tokenize:
     post:
       summary: "Tokenización (tokenize)"
@@ -3960,3 +4225,207 @@ components:
       properties:
         address:
           $ref: "../base/es.yaml#/components/schemas/Address"
+    PaymentFacilitator:
+      type: "object"
+      additionalProperties: false
+      description: "Información del facilitador de pago y subcomercio asociado. Este objeto es **requerido** si el comercio opera bajo el modelo **FULL STACK**."
+      required:
+        - subMerchant
+      properties:
+        subMerchant:
+          type: "object"
+          description: "Información detallada del subcomercio."
+          required:
+            - id
+            - document
+            - name
+            - mcc
+            - address
+            - contact
+          properties:
+            id:
+              type: "string"
+              description: "Identificador del subcomercio ante el Payment Facilitator y/o la marca."
+              example: "SUB12345"
+            document:
+              type: "string"
+              description: "Documento de identificación fiscal del subcomercio."
+              example: "900123456"
+            name:
+              type: "string"
+              description: "Nombre o razón social del subcomercio."
+              example: "Tienda Ejemplo S.A.S."
+            mcc:
+              type: "string"
+              pattern: '^[0-9]{4}$'
+              description: "Merchant Category Code."
+              example: "5999"
+              maxLength: 4
+              minLength: 4
+            address:
+              type: "object"
+              required:
+                - line
+                - city
+                - postalCode
+                - country
+              properties:
+                line:
+                  type: "string"
+                  description: "Línea de dirección principal del subcomercio."
+                  example: "Calle 123 #45-67"
+                city:
+                  type: "string"
+                  maxLength: 13
+                  description: "Ciudad. Si excede la longitud, se recortará a 13 posiciones."
+                  example: "Bogotá"
+                state:
+                  type: "string"
+                  description: "Estado o departamento. Campo opcional."
+                  example: "Cundinamarca"
+                postalCode:
+                  type: "string"
+                  description: "Código postal."
+                  example: "110111"
+                country:
+                  type: "string"
+                  pattern: '^[A-Z]{3}$'
+                  description: "Código de país conforme a la norma [ISO 3166-1 alpha-3](https://es.wikipedia.org/wiki/ISO_3166-1_alfa-3)."
+                  example: "COL"
+            contact:
+              type: "object"
+              required:
+                - url
+              properties:
+                phone:
+                  type: "string"
+                  description: "Teléfono de contacto. Opcional (se recomienda enviar con indicativo de país)."
+                  example: "+573001234567"
+                email:
+                  type: "string"
+                  format: "email"
+                  description: "Correo electrónico de contacto. Opcional."
+                  example: "contacto@tiendaejemplo.com"
+                url:
+                  type: "string"
+                  format: "uri"
+                  description: "Sitio web o URL de presencia digital del subcomercio."
+                  example: "https://www.tiendaejemplo.com"
+    AccountValidationResponse:
+      type: "object"
+      properties:
+        status:
+          title: "Status"
+          type: "object"
+          description: "Resultado de la verificación."
+          properties:
+            status:
+              type: "string"
+              description: "`APPROVED`: la tarjeta es válida. `REJECTED`: la red rechazó la verificación. `FAILED`: ocurrió un error al comunicarse con el proveedor."
+              enum:
+                - "APPROVED"
+                - "REJECTED"
+                - "FAILED"
+            reason:
+              type: "string"
+              description: "Código del motivo."
+              example: "00"
+            message:
+              type: "string"
+              example: "Aprobada"
+            date:
+              type: "string"
+              example: "2026-12-15T10:29:14-05:00"
+        date:
+          type: "string"
+          example: "2026-12-15T10:29:13-05:00"
+        transactionDate:
+          type: "string"
+          example: "2026-12-15T10:29:13-05:00"
+        internalReference:
+          type: "integer"
+          description: "Identificador de la verificación en Placetopay. Permite consultarla en `/gateway/query`."
+          example: 12345
+        reference:
+          type: "string"
+          description: "Referencia enviada por el comercio."
+          example: "VERIFY-0001"
+        paymentMethod:
+          type: "string"
+          example: "PS_VS"
+        franchise:
+          type: "string"
+          nullable: true
+          example: "visa"
+        franchiseName:
+          type: "string"
+          nullable: true
+          example: "Visa"
+        issuerName:
+          type: "string"
+          nullable: true
+          description: "Nombre del banco emisor de la tarjeta."
+        amount:
+          title: "Amount"
+          type: "object"
+          description: "Monto de la verificación."
+          properties:
+            currency:
+              type: "string"
+              example: "CLP"
+            total:
+              type: "number"
+              example: 0
+        conversion:
+          $ref: "../base/es.yaml#/components/schemas/AmountConversion"
+        authorization:
+          type: "string"
+          nullable: true
+          example: "123456"
+        receipt:
+          type: "string"
+          nullable: true
+        type:
+          type: "string"
+          enum:
+            - "ACCOUNT_VALIDATION"
+        refunded:
+          type: "boolean"
+          example: false
+        lastDigits:
+          type: "string"
+          nullable: true
+          description: "Últimos dígitos de la tarjeta."
+          example: "1111"
+        provider:
+          type: "string"
+          enum:
+            - "MEDIANET"
+            - "PAYSTUDIO"
+        discount:
+          type: "object"
+          nullable: true
+          description: "No aplica para la verificación de cuenta."
+        processorFields:
+          type: "object"
+          properties:
+            id:
+              type: "string"
+              example: "e67122e3b9af1f7f72eacd430996d94b"
+            b24:
+              type: "string"
+              example: "00"
+        additional:
+          type: "object"
+          description: |
+            Datos adicionales; varían según el proveedor y la configuración del sitio. Ver más en [Datos adicionales](/gateway/additional-data)
+          properties:
+            bin:
+              type: "string"
+              example: "411111"
+            cardType:
+              $ref: "#/components/schemas/CardType"
+            brandCode:
+              type: "string"
+              description: "Identificador único generado por la franquicia para relacionar la verificación con operaciones posteriores. Solo se retorna si la verificación fue aprobada y el sitio tiene habilitados los datos adicionales en la respuesta."
+              example: "123456789012345"
