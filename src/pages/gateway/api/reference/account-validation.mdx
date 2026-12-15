@@ -1,0 +1,306 @@
+import {ApiReader, CodeGroup, Col, Row} from "../../../../components/mdx";
+export const sectionMode = 'nav';
+export const apiRefs = ['/gateway/account-validation']
+
+<ApiDownloads />
+
+## Introducción {{ id: 'introduction' }}
+
+Este servicio permite comprobar con la red que una tarjeta es válida y está activa, sin realizar un cobro al tarjetahabiente. Es útil, por ejemplo, antes de guardar una tarjeta o de iniciar cobros recurrentes.
+
+- Se puede verificar una tarjeta o un token generado previamente con Placetopay.
+- El servicio debe estar habilitado para el sitio y el medio de pago debe soportarlo.
+
+---
+
+## Verificar una cuenta {{ id: 'account-validation-request', tag: 'POST', label: '/gateway/account-validation' }}
+
+Este endpoint te permite verificar una tarjeta o un token. Un código HTTP 200 indica que la verificación fue procesada, no que fue aprobada: consulta el resultado en `status.status`.
+
+<Row>
+  <Col>
+    <ApiReader
+      path="/gateway/account-validation"
+      method="post"
+      api={props.refs}
+    />
+  </Col>
+
+  <Col sticky>
+    <CodeGroup title="Solicitud" tag="POST" label="/gateway/account-validation">
+    ```bash {{ title: 'Tarjeta' }}
+    curl -X "POST" https://api-co-dev.placetopay.ws/gateway/account-validation \
+      -H "Content-Type: application/json" \
+      -d '{
+            "locale": "es_CO",
+            "auth": {
+              "login": "aabbccdd1234567890aabbccdd123456",
+              "tranKey": "ABC123example456trankey+789abc012def3456ABC=",
+              "nonce": "NjE0OWVkODgwYjNhNw==",
+              "seed": "2026-12-15T10:29:12-05:00"
+            },
+            "payer": {
+              "name": "John",
+              "surname": "Doe",
+              "email": "john.doe@example.com"
+            },
+            "payment": {
+              "reference": "VERIFY-0001"
+            },
+            "instrument": {
+              "card": {
+                "number": "4111111111111111",
+                "expiration": "12/30",
+                "cvv": "123"
+              }
+            },
+            "idempotenceKey": "VERIFY-ABCD1234",
+            "ipAddress": "127.0.0.1",
+            "userAgent": "Mozilla/5.0"
+          }'
+    ```
+    ```bash {{ title: 'Token' }}
+    curl -X "POST" https://api-co-dev.placetopay.ws/gateway/account-validation \
+      -H "Content-Type: application/json" \
+      -d '{
+            "locale": "es_CO",
+            "auth": {
+              "login": "aabbccdd1234567890aabbccdd123456",
+              "tranKey": "ABC123example456trankey+789abc012def3456ABC=",
+              "nonce": "NjE0OWVkODgwYjNhNw==",
+              "seed": "2026-12-15T10:29:12-05:00"
+            },
+            "payer": {
+              "name": "John",
+              "surname": "Doe",
+              "email": "john.doe@example.com"
+            },
+            "payment": {
+              "reference": "VERIFY-0002"
+            },
+            "instrument": {
+              "token": {
+                "token": "faketoken12f233bd8f5d42138d681bf07ea8295429df07a4af287703e30c891",
+                "cvv": "123"
+              }
+            },
+            "ipAddress": "127.0.0.1",
+            "userAgent": "Mozilla/5.0"
+          }'
+    ```
+    </CodeGroup>
+  </Col>
+</Row>
+
+<Row>
+  <Col>
+    <ApiReader
+      path="/gateway/account-validation"
+      method="post"
+      type="response"
+      api={props.refs}
+    />
+  </Col>
+
+  <Col sticky>
+    <br />
+    <CodeGroup title="Respuesta">
+    ```json {{ title: '200 - Aprobada' }}
+    {
+      "status": {
+        "status": "APPROVED",
+        "reason": "00",
+        "message": "Aprobada",
+        "date": "2026-12-15T10:29:14-05:00"
+      },
+      "date": "2026-12-15T10:29:13-05:00",
+      "transactionDate": "2026-12-15T10:29:13-05:00",
+      "internalReference": 12345,
+      "reference": "VERIFY-0001",
+      "paymentMethod": "PS_VS",
+      "franchise": "visa",
+      "franchiseName": "Visa",
+      "issuerName": null,
+      "amount": {
+        "currency": "CLP",
+        "total": 0
+      },
+      "conversion": {
+        "from": {
+          "currency": "CLP",
+          "total": 0
+        },
+        "to": {
+          "currency": "CLP",
+          "total": 0
+        },
+        "factor": 1
+      },
+      "authorization": "123456",
+      "receipt": "123456789012",
+      "type": "ACCOUNT_VALIDATION",
+      "refunded": false,
+      "lastDigits": "1111",
+      "provider": "PAYSTUDIO",
+      "discount": null,
+      "processorFields": {
+        "id": "e67122e3b9af1f7f72eacd430996d94b",
+        "b24": "00"
+      },
+      "additional": {
+        "bin": "411111",
+        "cardType": "C",
+        "brandCode": "123456789012345"
+      }
+    }
+    ```
+    ```json {{ title: '200 - Rechazada' }}
+    {
+      "status": {
+        "status": "REJECTED",
+        "reason": "05",
+        "message": "Transacción no pudo ser procesada",
+        "date": "2026-12-15T10:29:14-05:00"
+      },
+      "date": "2026-12-15T10:29:13-05:00",
+      "transactionDate": "2026-12-15T10:29:13-05:00",
+      "internalReference": 12346,
+      "reference": "VERIFY-0003",
+      "paymentMethod": "PS_VS",
+      "franchise": "visa",
+      "franchiseName": "Visa",
+      "issuerName": null,
+      "amount": {
+        "currency": "CLP",
+        "total": 0
+      },
+      "conversion": {
+        "from": {
+          "currency": "CLP",
+          "total": 0
+        },
+        "to": {
+          "currency": "CLP",
+          "total": 0
+        },
+        "factor": 1
+      },
+      "authorization": "000000",
+      "receipt": "123456789013",
+      "type": "ACCOUNT_VALIDATION",
+      "refunded": false,
+      "lastDigits": "2449",
+      "provider": "PAYSTUDIO",
+      "discount": null,
+      "processorFields": {
+        "id": "f78233f4cab02a808ffbde541aa7ea5c",
+        "b24": "05"
+      },
+      "additional": {
+        "bin": "470438",
+        "cardType": "C"
+      }
+    }
+    ```
+    ```json {{ title: '208 - Solicitud repetida' }}
+    {
+      "status": {
+        "status": "APPROVED",
+        "reason": "00",
+        "message": "Aprobada",
+        "date": "2026-12-15T10:29:14-05:00"
+      },
+      "date": "2026-12-15T10:29:13-05:00",
+      "transactionDate": "2026-12-15T10:29:13-05:00",
+      "internalReference": 12345,
+      "reference": "VERIFY-0001",
+      "paymentMethod": "PS_VS",
+      "franchise": "visa",
+      "franchiseName": "Visa",
+      "issuerName": null,
+      "amount": {
+        "currency": "CLP",
+        "total": 0
+      },
+      "conversion": {
+        "from": {
+          "currency": "CLP",
+          "total": 0
+        },
+        "to": {
+          "currency": "CLP",
+          "total": 0
+        },
+        "factor": 1
+      },
+      "authorization": "123456",
+      "receipt": "123456789012",
+      "type": "ACCOUNT_VALIDATION",
+      "refunded": false,
+      "lastDigits": "1111",
+      "provider": "PAYSTUDIO",
+      "discount": null,
+      "processorFields": {
+        "id": "e67122e3b9af1f7f72eacd430996d94b",
+        "b24": "00"
+      },
+      "additional": {
+        "bin": "411111",
+        "cardType": "C",
+        "brandCode": "123456789012345"
+      }
+    }
+    ```
+    ```json {{ title: '400 - Verificación deshabilitada para el sitio' }}
+    {
+      "status": {
+        "status": "FAILED",
+        "reason": "BR",
+        "message": "La verificación de cuenta se encuentra deshabilitada para el comercio",
+        "date": "2026-12-15T10:29:14-05:00"
+      }
+    }
+    ```
+    ```json {{ title: '400 - Referencia faltante o inválida' }}
+    {
+      "status": {
+        "status": "FAILED",
+        "reason": "X3",
+        "message": "Referencia inválida",
+        "date": "2026-12-15T10:29:14-05:00"
+      }
+    }
+    ```
+    ```json {{ title: '400 - Autenticación fallida' }}
+    {
+      "status": {
+        "status": "FAILED",
+        "reason": "401",
+        "message": "Autenticación fallida 102",
+        "date": "2026-12-15T10:29:14-05:00"
+      }
+    }
+    ```
+    ```json {{ title: '422' }}
+    {
+      "status": {
+        "status": "FAILED",
+        "reason": "SU",
+        "message": "Sus credenciales no estan habilitadas para procesar por este origen",
+        "date": "2026-12-15T10:29:14-05:00"
+      }
+    }
+    ```
+    ```json {{ title: '425' }}
+    {
+      "status": {
+        "status": "REJECTED",
+        "reason": "TE",
+        "message": "La operación fue bloqueada por integridad, enviar de nuevo más tarde",
+        "date": "2026-12-15T10:29:14-05:00"
+      }
+    }
+    ```
+    </CodeGroup>
+  </Col>
+</Row>
