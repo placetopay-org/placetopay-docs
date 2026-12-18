@@ -80,6 +80,22 @@ Esta cancelación la inicia el cliente desde Webcheckout. La cancelación solici
 
 <Note type="error"> Durante el procesamiento de un pago con ATH Móvil, la sesión de pago de WebCheckout permanecerá en estado PENDING mientras se espera que el usuario complete la acción correspondiente desde la aplicación de ATH Móvil. Mientras el usuario no complete esta acción, la sesión de pago permanecerá en espera y no continuará su procesamiento en WebCheckout. Por esta razón, el comercio debe esperar y validar el estado final de la sesión de pago, y no basarse en el estado de la transacción para determinar el resultado definitivo del pago. Una vez que el usuario complete la acción en ATH Móvil, la sesión reanudará su procesamiento y reflejará el estado final correspondiente. </Note>
 
+### Códigos de cancelación, rechazo y timeout {{ id: 'cancellation-rejection-timeout-codes' }}
+
+| Caso | Status | Reason | Código |
+| --- | --- | --- | --- |
+| Cancelación desde Checkout o API | `REJECTED` | Pago abortado por el usuario | `?C` |
+| Rechazo desde la aplicación ATH Móvil (notificación push) | `REJECTED` | Pago rechazado por el usuario | `VR` |
+| Timeout (tiempo de espera agotado) | `REJECTED` | El tiempo para confirmar el pago ha expirado | `?5` |
+
+**Consideraciones:**
+
+- **`?C`**: cancelación realizada por el usuario desde los flujos de Checkout o API.
+- **`VR`**: rechazo realizado por el usuario desde la aplicación ATH Móvil al recibir la notificación en su celular.
+- **`?5`**: tiempo de espera agotado cuando el usuario no confirma la transacción dentro del tiempo permitido.
+
+Aunque los tres casos retornan el estado `REJECTED`, pueden diferenciarse mediante los campos `reason` y `code`.
+
 ## Integración por Gateway {{ id: 'gateway-integration' }}
 
 La integración por [Gateway](/gateway) es un flujo asíncrono en el que el comercio controla la interfaz y consulta el estado por API hasta obtener el resultado final.
@@ -692,7 +708,7 @@ curl -X "POST" https://api-co-dev.placetopay.ws/gateway/query \
 
 Mientras el pago ATH Móvil se encuentre en estado `PENDING`, el comercio puede solicitar su cancelación mediante [Operaciones sobre una transacción](/gateway/api/reference/transaction#transaction-request). La cancelación debe estar habilitada para el servicio y utiliza el `internalReference` original recibido al procesar el pago.
 
-Cuando ATH Móvil aprueba la cancelación, la transacción original pasa a `REJECTED` con razón `MC`. Si la cancelación devuelve `REJECTED` o `FAILED`, la transacción original permanece `PENDING` y todavía puede recibir un resultado desde ATH Móvil.
+Cuando ATH Móvil aprueba la cancelación, la transacción original pasa a `REJECTED` con razón `?C`. Si la cancelación devuelve `REJECTED` o `FAILED`, la transacción original permanece `PENDING` y todavía puede recibir un resultado desde ATH Móvil.
 
 Consulta nuevamente el `internalReference` original antes de reintentar o iniciar otra operación. Si el pago ya fue aprobado, utiliza un reverso o un reembolso según corresponda.
 

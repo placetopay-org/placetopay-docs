@@ -80,6 +80,22 @@ This cancellation is initiated by the customer from Webcheckout. Merchant-reques
 
 <Note type="error"> When processing a payment with ATH Móvil, the WebCheckout payment session will remain in PENDING status while waiting for the user to complete the corresponding action in the ATH Móvil app. Until the user completes this action, the payment session will remain on hold and will not continue processing in WebCheckout. For this reason, the merchant must wait and validate the final status of the payment session, and should not rely on the transaction status to determine the final outcome of the payment. Once the user completes the action in ATH Móvil, the session will resume processing and reflect the corresponding final status. </Note>
 
+### Cancellation, Rejection, and Timeout Codes {{ id: 'cancellation-rejection-timeout-codes' }}
+
+| Case | Status | Reason | Code |
+| --- | --- | --- | --- |
+| Cancellation from Checkout or API | `REJECTED` | Payment aborted by the user | `?C` |
+| Rejection from the ATH Móvil application (push notification) | `REJECTED` | Payment rejected by the user | `VR` |
+| Timeout (waiting time expired) | `REJECTED` | The time to confirm the payment has expired | `?5` |
+
+**Considerations:**
+
+- **`?C`**: cancellation made by the user through the Checkout or API flows.
+- **`VR`**: rejection made by the user from the ATH Móvil application after receiving the notification on their phone.
+- **`?5`**: timeout when the user does not confirm the transaction within the allowed time.
+
+Although all three cases return a `REJECTED` status, they can be distinguished using the `reason` and `code` fields.
+
 ## Gateway Integration {{ id: 'gateway-integration' }}
 
 The [Gateway](/en/gateway) integration is an asynchronous flow in which the merchant controls the interface and queries the status through the API until a final result is obtained.
@@ -692,7 +708,7 @@ curl -X "POST" https://api-co-dev.placetopay.ws/gateway/query \
 
 While an ATH Móvil payment remains `PENDING`, the merchant can request its cancellation through [Operations on a transaction](/en/gateway/api/reference/transaction#transaction-request). Cancellation must be enabled for the service and uses the original `internalReference` returned when the payment was processed.
 
-When ATH Móvil approves the cancellation, the original transaction changes to `REJECTED` with reason `MC`. If cancellation returns `REJECTED` or `FAILED`, the original transaction remains `PENDING` and can still receive a result from ATH Móvil.
+When ATH Móvil approves the cancellation, the original transaction changes to `REJECTED` with reason `?C`. If cancellation returns `REJECTED` or `FAILED`, the original transaction remains `PENDING` and can still receive a result from ATH Móvil.
 
 Query the original `internalReference` again before retrying or starting another operation. If the payment has already been approved, use a reversal or refund as appropriate.
 
