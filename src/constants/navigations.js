@@ -1071,6 +1071,10 @@ export const TAB_NAVIGATION = {
                 href: '/gateway/api/reference/transaction',
               },
               {
+                title: 'Verificación de cuenta',
+                href: '/gateway/api/reference/account-validation',
+              },
+              {
                 title: 'Tokenización de tarjetas',
                 href: '/gateway/api/reference/tokenize',
               },
@@ -1184,6 +1188,10 @@ export const TAB_NAVIGATION = {
               {
                 title: 'Transactions',
                 href: '/en/gateway/api/reference/transaction',
+              },
+              {
+                title: 'Account validation',
+                href: '/en/gateway/api/reference/account-validation',
               },
               {
                 title: 'Card tokenization',
