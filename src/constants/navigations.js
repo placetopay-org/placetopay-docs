@@ -2001,6 +2001,10 @@ export const TAB_NAVIGATION = {
                 title: 'Cómo funciona',
                 href: '/payment-links/how-payment-links-works',
               },
+              {
+                title: 'Canales de envío',
+                href: '/payment-links/delivery-channels',
+              },
             ],
           },
           {
@@ -2049,6 +2053,10 @@ export const TAB_NAVIGATION = {
               {
                 title: 'How does it work?',
                 href: '/en/payment-links/how-payment-links-works',
+              },
+              {
+                title: 'Delivery channels',
+                href: '/en/payment-links/delivery-channels',
               },
             ],
           },
@@ -3218,6 +3226,12 @@ export const TAB_NAVIGATION = {
               { title: 'Medios de pago del sitio', href: '/onboarding/site-payment-methods' },
             ],
           },
+          {
+            title: 'Pagos recurrentes',
+            links: [
+              { title: 'Pagos recurrentes (PAR)', href: '/onboarding/par' },
+            ],
+          },
         ],
       },
       {
@@ -3236,6 +3250,7 @@ export const TAB_NAVIGATION = {
             title: 'API',
             links: [
               { title: 'Comercios', href: '/onboarding/api/reference/merchants' },
+              { title: 'Sitios', href: '/onboarding/api/reference/sites' },
               { title: 'Procesos', href: '/onboarding/api/reference/processes' },
               { title: 'Consumidor', href: '/onboarding/api/reference/user' },
             ],
@@ -3287,6 +3302,12 @@ export const TAB_NAVIGATION = {
               { title: 'Site payment methods', href: '/en/onboarding/site-payment-methods' },
             ],
           },
+          {
+            title: 'Recurring payments',
+            links: [
+              { title: 'Recurring payments (PAR)', href: '/en/onboarding/par' },
+            ],
+          },
         ],
       },
       {
@@ -3305,6 +3326,7 @@ export const TAB_NAVIGATION = {
             title: 'API',
             links: [
               { title: 'Merchants', href: '/en/onboarding/api/reference/merchants' },
+              { title: 'Sites', href: '/en/onboarding/api/reference/sites' },
               { title: 'Processes', href: '/en/onboarding/api/reference/processes' },
               { title: 'Consumer', href: '/en/onboarding/api/reference/user' },
             ],

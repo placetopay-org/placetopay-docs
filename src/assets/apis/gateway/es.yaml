@@ -486,6 +486,12 @@ paths:
                         description: "Indica los tipos de documentos permitidos para la transacción."
                         items:
                           type: "string"
+                      tbkAuth:
+                        type: "boolean"
+                        description: "Indica si el sitio tiene habilitada la integración `tbk_auth` y el BIN de la tarjeta tiene `tbk_auth` habilitado. Aplica únicamente para **Paystudio TS**."
+                      allowAccountValidation:
+                        type: "boolean"
+                        description: "Indica si aplica la validación de cuenta en la inscripción. Se informa únicamente cuando la solicitud es una inscripción (suscripción sin pago ni tokenización) en **Paystudio TS**. Es `true` cuando se cumplen las mismas condiciones de validación de cuenta que aplican a la tokenización."
                     required:
                       - "status"
                       - "provider"
@@ -830,6 +836,94 @@ paths:
                       type: "string"
                       description: "Identificador único generado por la franquicia o marca para identificar y relacionar una transacción original con sus operaciones subsecuentes. Este valor permite mantener la trazabilidad de la operación a nivel de la red de pagos y es utilizado en escenarios como pagos recurrentes, COF, MIT y tokenización de red."
                       example: "123456789012345"
+
+                    paymentFacilitator:
+                      type: "object"
+                      additionalProperties: false
+                      description: "Información del facilitador de pago y subcomercio asociado. Este objeto es **requerido** si el comercio opera bajo el modelo **FULL STACK**."
+                      required:
+                        - subMerchant
+                      properties:
+                        subMerchant:
+                          type: "object"
+                          description: "Información detallada del subcomercio."
+                          required:
+                            - id
+                            - document
+                            - name
+                            - mcc
+                            - address
+                            - contact
+                          properties:
+                            id:
+                              type: "string"
+                              description: "Identificador del subcomercio ante el Payment Facilitator y/o la marca."
+                              example: "SUB12345"
+                            document:
+                              type: "string"
+                              description: "Documento de identificación fiscal del subcomercio."
+                              example: "900123456"
+                            name:
+                              type: "string"
+                              description: "Nombre o razón social del subcomercio."
+                              example: "Tienda Ejemplo S.A.S."
+                            mcc:
+                              type: "string"
+                              pattern: '^[0-9]{4}$'
+                              description: "Merchant Category Code."
+                              example: "5999"
+                              maxLength: 4
+                              minLength: 4
+                            address:
+                              type: "object"
+                              required:
+                                - line
+                                - city
+                                - postalCode
+                                - country
+                              properties:
+                                line:
+                                  type: "string"
+                                  description: "Línea de dirección principal del subcomercio."
+                                  example: "Calle 123 #45-67"
+                                city:
+                                  type: "string"
+                                  maxLength: 13
+                                  description: "Ciudad. Si excede la longitud, se recortará a 13 posiciones."
+                                  example: "Bogotá"
+                                state:
+                                  type: "string"
+                                  description: "Estado o departamento. Campo opcional."
+                                  example: "Cundinamarca"
+                                postalCode:
+                                  type: "string"
+                                  description: "Código postal."
+                                  example: "110111"
+                                country:
+                                  type: "string"
+                                  pattern: '^[A-Z]{3}$'
+                                  description: "Código de país conforme a la norma [ISO 3166-1 alpha-3](https://es.wikipedia.org/wiki/ISO_3166-1_alfa-3)."
+                                  example: "COL"
+                            contact:
+                              type: "object"
+                              required:
+                                - url
+                              properties:
+                                phone:
+                                  type: "string"
+                                  description: "Teléfono de contacto. Opcional (se recomienda enviar con indicativo de país)."
+                                  example: "+573001234567"
+                                email:
+                                  type: "string"
+                                  format: "email"
+                                  description: "Correo electrónico de contacto. Opcional."
+                                  example: "contacto@tiendaejemplo.com"
+                                url:
+                                  type: "string"
+                                  format: "uri"
+                                  description: "Sitio web o URL de presencia digital del subcomercio."
+                                  example: "https://www.tiendaejemplo.com"
+                  x-conditional: paymentFacilitator
                 idempotenceKey:
                   type: "string"
                   description: "Clave única para identificar la transacción. Ver más en [Control de Idempotencia](/gateway/idempotency)"
@@ -917,6 +1011,7 @@ paths:
                     type: "string"
                     minLength: 1
                     nullable: true
+                    description: "Últimos dígitos de la tarjeta o cuenta. En ATH Móvil, corresponde a los últimos cuatro dígitos informados durante la autorización, cuando están disponibles."
                   provider:
                     type: "string"
                     nullable: true
@@ -976,6 +1071,10 @@ paths:
                     description: |
                       Ver más en [Datos adicionales](/gateway/additional-data)
                     properties:
+                      bin:
+                        $ref: "../base/es.yaml#/components/schemas/Transaction/properties/additional/properties/bin"
+                      ipAddress:
+                        $ref: "../base/es.yaml#/components/schemas/Transaction/properties/additional/properties/ipAddress"
                       merchantCode:
                         type: "string"
                         nullable: true
@@ -3712,7 +3811,7 @@ components:
     Redirection:
       title: "Redirection"
       type: "object"
-      description: "Representa un medio de pago de redirección, es decir que requiere que se envíe el usuario a otra URL para completar el proceso"
+      description: "Representa un medio de pago que requiere que el usuario complete el proceso mediante una redirección o un código QR, según el medio seleccionado."
       properties:
         paymentMethod:
           type: "string"
@@ -3722,6 +3821,7 @@ components:
             - "PGEFT"
             - "BTNAV"
             - "ATHMV"
+            - "BRE_B"
         returnURL:
           type: "string"
           format: "uri"
